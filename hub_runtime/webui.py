@@ -83,8 +83,6 @@ def render(runtime):
 
 
 def original_api(runtime, original):
-    @runtime.task
-    @wraps(original)
     def run(**kwargs):
         folder = new_operation()
         uploads = {}
@@ -100,7 +98,9 @@ def original_api(runtime, original):
             raise HTTPException(response["status"], response["error"])
         return FileResponse(response["value"], media_type="audio/wav")
 
-    return run
+    run.__name__ = original.__name__
+    run.__signature__ = inspect.signature(original)
+    return runtime.task(run)
 
 
 def add_api(app, runtime):

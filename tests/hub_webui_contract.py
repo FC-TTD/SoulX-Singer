@@ -1,5 +1,7 @@
 """Run inside the pinned runtime image without attaching a GPU."""
 
+from pathlib import Path
+import tempfile
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -41,6 +43,23 @@ def main():
     assert [c["props"]["label"] for c in config["components"] if c["type"] == "tabitem"] == [
         "SVC", "SVS"
     ]
+
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
+        wav = folder / "output.wav"
+        wav.write_bytes(b"audio fixture")
+        with (
+            patch("hub_runtime.webui.new_operation", return_value=folder),
+            patch("hub_runtime.webui.run_native", return_value={"value": str(wav)}) as native,
+        ):
+            response = client.post("/api/svc", files={
+                "prompt_audio": ("prompt.wav", b"prompt", "audio/wav"),
+                "target_audio": ("target.wav", b"target", "audio/wav"),
+            }, data={"target_vocal_sep": "true", "auto_mix_acc": "true"})
+            assert response.status_code == 200
+            assert response.content == b"audio fixture"
+            assert native.call_args.args[4]["target_vocal_sep"] is True
+            assert native.call_args.args[4]["auto_mix_acc"] is True
 
     convert = next(callback for callback in gpu_callbacks if callback.__name__ == "_start_svc")
     arguments = ("prompt.mp3", "target.mp3", False, True, True, True, -2, 32, 1.0, 42)

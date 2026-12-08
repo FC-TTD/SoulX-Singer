@@ -7,6 +7,7 @@ import gc
 import os
 from pathlib import Path
 import subprocess
+from threading import Lock
 
 
 def members(group):
@@ -31,10 +32,15 @@ class NativeProcess:
             raise RuntimeError('One SDK-assigned GPU UUID is required')
         self.environment = {key: value for key, value in os.environ.items() if not key.startswith('HUB_')}
         self.environment['AUDIO_GPU_UUID'] = visible
+        self.lock = Lock()
         self.groups = set()
         self.processes = {}
 
     def run(self, command, *, cwd=None, timeout=3600, log_path=None):
+        with self.lock:
+            return self._run(command, cwd=cwd, timeout=timeout, log_path=log_path)
+
+    def _run(self, command, *, cwd, timeout, log_path):
         if self.processes or any(members(g) for g in self.groups):
             raise RuntimeError('Native work is still unresolved')
         self.groups.clear()
@@ -61,12 +67,13 @@ class NativeProcess:
                 log.close()
 
     def complete(self):
-        for pid, process in list(self.processes.items()):
-            if process.poll() is not None:
-                self.processes.pop(pid)
-        if self.processes or any(members(g) for g in self.groups):
-            raise RuntimeError('Native execution remains unresolved')
-        self.groups.clear()
+        with self.lock:
+            for pid, process in list(self.processes.items()):
+                if process.poll() is not None:
+                    self.processes.pop(pid)
+            if self.processes or any(members(g) for g in self.groups):
+                raise RuntimeError('Native execution remains unresolved')
+            self.groups.clear()
 
 
 def load_model():

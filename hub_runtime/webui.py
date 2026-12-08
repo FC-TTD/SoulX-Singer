@@ -1,0 +1,111 @@
+"""Keep the original Gradio controls and send model work through the existing Hub runtime."""
+
+from functools import wraps
+import inspect
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+
+from fastapi import HTTPException
+from fastapi.responses import FileResponse
+from starlette.datastructures import UploadFile
+
+from .webui_worker import UI_OPERATIONS
+
+
+def run_native(runtime, folder, module, name, arguments, uploads=None):
+    request = {"callback": [module, name], "arguments": arguments, "uploads": uploads or {}}
+    (folder / "request.json").write_text(json.dumps(request, ensure_ascii=False))
+
+    # Keep the inputs and log if the native process cannot reach its exit barrier.
+    result = runtime.get().run(
+        [sys.executable, "-m", "hub_runtime.webui_worker", str(folder)],
+        cwd="/app",
+        log_path=str(folder / "native.log"),
+    )
+    if result["returncode"]:
+        raise RuntimeError("SoulX worker failed. See " + str(folder / "native.log"))
+    response = json.loads((folder / "result.json").read_text())
+    if response.get("value") is not None:
+        shutil.rmtree(folder)
+    return response
+
+
+def new_operation():
+    base = Path(os.environ["SOULX_OUTPUT_PATH"]) / "hub-requests"
+    base.mkdir(parents=True, exist_ok=True)
+    return Path(tempfile.mkdtemp(dir=base))
+
+
+def ui_callback(runtime, original):
+    import gradio as gr
+    from ttd_model_runtime.integrations.gradio import task
+
+    @task(runtime)
+    @wraps(original)
+    def run(*args, **kwargs):
+        bound = inspect.signature(original).bind(*args, **kwargs)
+        bound.apply_defaults()
+        response = run_native(runtime, new_operation(), original.__module__, original.__name__, bound.args)
+        value = response["value"]
+        if value is None or isinstance(value, list) and all(item is None for item in value):
+            raise gr.Error("SoulX 未生成结果，请检查输入或后台日志。")
+        return value
+
+    return run
+
+
+def render(runtime):
+    import webui_combined
+
+    originals = []
+    # render_interface captures these callables in the original event bindings.
+    for module_name, name in sorted(UI_OPERATIONS):
+        module = getattr(webui_combined, module_name)
+        original = getattr(module, name)
+        originals.append((module, name, original))
+        setattr(module, name, ui_callback(runtime, original))
+    try:
+        demo = webui_combined.render_interface()
+    finally:
+        for module, name, original in originals:
+            setattr(module, name, original)
+
+    for block in demo.fns.values():
+        function = block.fn
+        if function and (function.__module__, function.__name__) in UI_OPERATIONS:
+            block.concurrency_id = "soulx-gpu"
+            block.concurrency_limit = 1
+    return demo
+
+
+def original_api(runtime, original):
+    @runtime.task
+    @wraps(original)
+    def run(**kwargs):
+        folder = new_operation()
+        uploads = {}
+        for field, value in kwargs.items():
+            if isinstance(value, UploadFile):
+                path = folder / field
+                with path.open("wb") as target:
+                    shutil.copyfileobj(value.file, target)
+                uploads[field] = str(path)
+                kwargs[field] = None
+        response = run_native(runtime, folder, original.__module__, original.__name__, kwargs, uploads)
+        if "error" in response:
+            raise HTTPException(response["status"], response["error"])
+        return FileResponse(response["value"], media_type="audio/wav")
+
+    return run
+
+
+def add_api(app, runtime):
+    from api.routes import api_svc, api_tts, get_languages
+
+    app.get("/languages")(get_languages)
+    app.post("/api/svc")(original_api(runtime, api_svc))
+    app.post("/api/tts")(original_api(runtime, api_tts))

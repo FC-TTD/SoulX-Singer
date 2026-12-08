@@ -1,12 +1,16 @@
 # syntax=docker/dockerfile:1@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 FROM registry.ttd/ttd-hub/sdk-wheel@sha256:f8479f79ca1e5a46383f6da78930ae926b7bc7034e866cc290185121ae4ee728 AS sdk
+FROM registry.ttd/soulxsinger/soulx-singer@sha256:c48a5d023b24212e1dff2e862eef6b762cf6733a343ef4d5985424c309e69395 AS original_webui
 FROM registry.ttd/soulx-singer/native@sha256:69a376073ba8447f580372e92b0fd5e3b71adc5a341cbe2caa6691a3fe5858e8
+COPY --from=original_webui --link /usr/local/lib/python3.10/site-packages/ttd_fastapi_utils /opt/legacy-audio/ttd_fastapi_utils
 COPY --from=sdk --link /opt/ttd-hub-runtime /opt/ttd-hub-runtime
 COPY --link hub_runtime/native_process.py hub_runtime/__init__.py /app/hub_runtime/
-COPY --link hub_runtime/api.py hub_runtime/__main__.py /app/hub_runtime/
+COPY --link hub_runtime/api.py hub_runtime/__main__.py hub_runtime/webui.py hub_runtime/webui_worker.py /app/hub_runtime/
+COPY --link webui.py webui_svc.py webui_combined.py /app/
+COPY --link api/model.py api/routes.py /app/api/
 COPY --link deploy/song-audio/worker.py /adapter/worker.py
 COPY --link .source-commit /opt/provider-source-commit
-ENV PYTHONPATH=/opt/ttd-hub-runtime:/app:/adapter PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TTD_WEBHOOK_URL=""
+ENV PYTHONPATH=/opt/ttd-hub-runtime:/app:/adapter:/opt/legacy-audio SOULX_OUTPUT_PATH=/data/original-webui PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TTD_WEBHOOK_URL=""
 ENTRYPOINT []
 CMD ["python","-m","hub_runtime"]
 LABEL org.opencontainers.image.source="https://github.com/FC-TTD/SoulX-Singer"

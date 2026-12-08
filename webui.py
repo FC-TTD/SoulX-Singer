@@ -21,6 +21,7 @@ from cli.inference import build_model as build_svs_model, process as svs_process
 
 
 ROOT = Path(__file__).parent
+OUTPUT_ROOT = Path(os.environ.get("SOULX_OUTPUT_PATH", ROOT / "outputs"))
 SAMPLE_RATE = 44100
 PROMPT_MAX_SEC_DEFAULT = 30
 TARGET_MAX_SEC_DEFAULT = 60
@@ -221,7 +222,7 @@ def _get_device() -> str:
 def _session_dir() -> Path:
     # Use per-call timestamped session dir to avoid cross-request collisions.
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    return ROOT / "outputs" / "gradio" / timestamp
+    return OUTPUT_ROOT / "gradio" / timestamp
 
 
 def _print_exception(context: str) -> None:
@@ -279,7 +280,7 @@ class AppState:
         self.preprocess_pipeline = PreprocessPipeline(
             device=self.device,
             language="Mandarin",
-            save_dir=str(ROOT / "outputs" / "gradio" / "_placeholder" / "transcriptions"),
+            save_dir=str(OUTPUT_ROOT / "gradio" / "_placeholder" / "transcriptions"),
             vocal_sep=True,
             max_merge_duration=60000,
         )
@@ -377,7 +378,7 @@ class AppState:
         """Run SVS from explicit prompt wav and metadata paths."""
         if save_dir is None:
             import uuid
-            save_dir = ROOT / "outputs" / "gradio" / "synthesis" / str(uuid.uuid4())[:8]
+            save_dir = OUTPUT_ROOT / "gradio" / "synthesis" / str(uuid.uuid4())[:8]
         save_dir = Path(save_dir)
         audio_dir = save_dir / "audio"
         prompt_meta_dir = save_dir / "transcriptions" / "prompt"
@@ -385,9 +386,14 @@ class AppState:
         audio_dir.mkdir(parents=True, exist_ok=True)
         prompt_meta_dir.mkdir(parents=True, exist_ok=True)
         target_meta_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(prompt_wav_path, audio_dir / "prompt.wav")
-        shutil.copy2(prompt_metadata_path, prompt_meta_dir / "metadata.json")
-        shutil.copy2(target_metadata_path, target_meta_dir / "metadata.json")
+        files = (
+            (prompt_wav_path, audio_dir / "prompt.wav"),
+            (prompt_metadata_path, prompt_meta_dir / "metadata.json"),
+            (target_metadata_path, target_meta_dir / "metadata.json"),
+        )
+        for source, destination in files:
+            if Path(source).resolve() != destination.resolve():
+                shutil.copy2(source, destination)
         ok, msg, merged, _, _ = self.run_svs(
             control=control,
             session_base=save_dir,

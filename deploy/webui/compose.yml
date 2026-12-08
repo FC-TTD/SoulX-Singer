@@ -1,0 +1,17 @@
+name: soulx-singer
+services:
+  soulx-singer:
+    image: ${ENTRY_IMAGE:?immutable Hub entry image}
+    container_name: soulx-singer
+    restart: unless-stopped
+    entrypoint: [/usr/local/bin/model-entry]
+    command: [--upstream, 'http://192.168.100.15:17908', --listen, ':30931']
+    ports: ['30931:30931']
+    networks: [caddy, default]
+    labels:
+      caddy: 'http://soulx-singer'
+      caddy.reverse_proxy: '{{upstreams 30931}}'
+      caddy_ingress_network: caddy
+networks:
+  caddy:
+    external: true

@@ -1,0 +1,63 @@
+"""Run inside the pinned runtime image without attaching a GPU."""
+
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+import gradio as gr
+import torch
+
+from hub_runtime.api import build_api
+from hub_runtime.webui import add_api, render
+
+
+class FixtureRuntime:
+    def task(self, function):
+        return function
+
+
+def main():
+    assert not torch.cuda.is_available()
+    runtime = FixtureRuntime()
+    app = build_api(runtime)
+    add_api(app, runtime)
+    demo = render(runtime)
+    gpu_callbacks = [
+        event.fn for event in demo.fns.values() if event.concurrency_id == "soulx-gpu"
+    ]
+    assert {fn.__name__ for fn in gpu_callbacks} == {
+        "_start_svc", "_run_synthesis", "_transcribe_prompt", "_transcribe_target", "_edit_metadata"
+    }
+    assert set(app.openapi()["paths"]) >= {
+        "/jobs", "/workbench/jobs", "/api/svc", "/api/tts", "/languages"
+    }
+    assert set(app.openapi()["paths"]["/api/svc"]["post"]["requestBody"]["content"]) == {
+        "multipart/form-data"
+    }
+
+    gr.mount_gradio_app(app, demo, path="/")
+    client = TestClient(app)
+    assert client.get("/").status_code == 200
+    config = client.get("/config").json()
+    assert [c["props"]["label"] for c in config["components"] if c["type"] == "tabitem"] == [
+        "SVC", "SVS"
+    ]
+
+    convert = next(callback for callback in gpu_callbacks if callback.__name__ == "_start_svc")
+    arguments = ("prompt.mp3", "target.mp3", False, True, True, True, -2, 32, 1.0, 42)
+    with (
+        patch("hub_runtime.webui.new_operation", return_value="/fixture"),
+        patch("hub_runtime.webui.run_native", return_value={"value": "result.wav"}) as native,
+    ):
+        assert convert(*arguments) == "result.wav"
+        assert native.call_args.args[-1] == arguments
+        native.return_value = {"value": None}
+        try:
+            convert(*arguments)
+        except gr.Error:
+            pass
+        else:
+            raise AssertionError("Missing output must surface as a Gradio error")
+
+
+if __name__ == "__main__":
+    main()

@@ -9,7 +9,13 @@ def create_app():
     from ttd_model_runtime.integrations.fastapi import attach
     runtime = Runtime(load_model, completion=completion, cleanup=cleanup,
         execution_timeout=None)
-    return attach(build_api(runtime), runtime=runtime)
+    import gradio as gr
+    from .webui import add_api, render
+
+    app = build_api(runtime)
+    add_api(app, runtime)
+    gr.mount_gradio_app(app, render(runtime), path="/")
+    return attach(app, runtime=runtime)
 
 
 def main():

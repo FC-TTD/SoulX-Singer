@@ -1,3 +1,4 @@
+import os
 import random
 import sys
 import traceback
@@ -18,6 +19,7 @@ from cli.inference_svc import build_model as build_svc_model, process as svc_pro
 
 
 ROOT = Path(__file__).parent
+OUTPUT_ROOT = Path(os.environ.get("SOULX_OUTPUT_PATH", ROOT / "outputs"))
 SAMPLE_RATE = 44100
 PROMPT_MAX_SEC_DEFAULT = 30
 TARGET_MAX_SEC_DEFAULT = 600
@@ -100,7 +102,7 @@ def _get_device() -> str:
 
 def _session_dir() -> Path:
 	timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-	return ROOT / "outputs" / "gradio" / "svc" / timestamp
+	return OUTPUT_ROOT / "gradio" / "svc" / timestamp
 
 
 def _normalize_audio_input(audio):
@@ -139,7 +141,7 @@ class AppState:
 		self.preprocess_pipeline = PreprocessPipeline(
 			device=self.device,
 			language="Mandarin",
-			save_dir=str(ROOT / "outputs" / "gradio" / "_placeholder" / "svc"),
+			save_dir=str(OUTPUT_ROOT / "gradio" / "_placeholder" / "svc"),
 			vocal_sep=True,
 			max_merge_duration=60000,
 			midi_transcribe=False,

@@ -50,7 +50,7 @@ async def api_tts(
 ):
     app_state = webui.get_app_state()
     session_id = str(uuid.uuid4())[:8]
-    session_base = Path(f"outputs/api/{session_id}")
+    session_base = webui.OUTPUT_ROOT / "api" / session_id
     audio_dir = session_base / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
 
@@ -133,7 +133,7 @@ async def api_svc(
 ):
     app_state = webui_svc.get_app_state()
     session_id = str(uuid.uuid4())[:8]
-    session_base = Path(f"outputs/api_svc/{session_id}")
+    session_base = webui_svc.OUTPUT_ROOT / "api_svc" / session_id
     audio_dir = session_base / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
 

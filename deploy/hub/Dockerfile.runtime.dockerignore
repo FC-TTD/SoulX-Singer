@@ -1,6 +1,11 @@
 **
 !hub_runtime/
 !hub_runtime/**
+!webui.py
+!webui_svc.py
+!webui_combined.py
+!api/model.py
+!api/routes.py
 !deploy/song-audio/worker.py
 !.source-commit
 !deploy/hub/Dockerfile.runtime

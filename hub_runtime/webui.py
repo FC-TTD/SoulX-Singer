@@ -1,5 +1,6 @@
 """Keep the original Gradio controls and send model work through the existing Hub runtime."""
 
+from contextlib import ExitStack
 from functools import wraps
 import inspect
 import json
@@ -8,6 +9,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from time import sleep
 
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
@@ -42,17 +44,45 @@ def new_operation():
 
 def ui_callback(runtime, original):
     import gradio as gr
-    from ttd_model_runtime.integrations.gradio import task
+    from gradio.context import LocalContext
+    from ttd_model_runtime.protocol import AdmissionRejected, HubError
 
-    @task(runtime)
     @wraps(original)
     def run(*args, **kwargs):
         bound = inspect.signature(original).bind(*args, **kwargs)
         bound.apply_defaults()
-        response = run_native(runtime, new_operation(), original.__module__, original.__name__, bound.args)
-        value = response["value"]
-        if value is None or isinstance(value, list) and all(item is None for item in value):
-            raise gr.Error("SoulX 未生成结果，请检查输入或后台日志。")
+        progress = gr.Progress()
+        blocks = LocalContext.blocks.get(None)
+        event_id = LocalContext.event_id.get(None)
+        # Gradio marks active events dead when their queue stream disconnects.
+        event = None
+        if blocks is not None and event_id:
+            active = (item for batch in blocks._queue.active_jobs if batch for item in batch)
+            event = next((item for item in active if item._id == event_id), None)
+
+        with ExitStack() as activity:
+            while event is None or event.alive:
+                try:
+                    activity.enter_context(runtime.execution())
+                except AdmissionRejected as exc:
+                    if exc.code not in {"resource_busy", "model_preparing"}:
+                        raise gr.Error({
+                            "node_unavailable": "算力节点暂不可用",
+                            "execution_unknown": "模型执行状态待确认",
+                        }.get(exc.code, exc.code)) from None
+                    progress((0, None), desc="等待 GPU 算力")
+                    sleep(2)
+                except HubError as exc:
+                    raise gr.Error(exc.code) from None
+                else:
+                    break
+            if event is not None and not event.alive:
+                return gr.skip()
+            progress((0, None), desc="正在处理音频")
+            response = run_native(runtime, new_operation(), original.__module__, original.__name__, bound.args)
+            value = response["value"]
+            if value is None or isinstance(value, list) and all(item is None for item in value):
+                raise gr.Error("SoulX 未生成结果，请检查输入或后台日志。")
         return value
 
     return run

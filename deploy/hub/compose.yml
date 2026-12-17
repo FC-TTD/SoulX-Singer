@@ -29,9 +29,8 @@ services:
       HUB_CONTROL_PORT: '18083'
       HUB_GPU_PROCESS: '1'
       CUDA_VISIBLE_DEVICES: ''
-      NVIDIA_VISIBLE_DEVICES: ${GPU_UUID:?}
+      NVIDIA_VISIBLE_DEVICES: '${GPU_UUID_0:?},${GPU_UUID_1:?},${GPU_UUID_2:?}'
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
-      AUDIO_GPU_UUID: ${GPU_UUID:?}
       TTD_WEBHOOK_URL: ''
       HF_HUB_OFFLINE: '1'
       TRANSFORMERS_OFFLINE: '1'
@@ -56,7 +55,7 @@ services:
         reservations:
           devices:
             - driver: nvidia
-              device_ids: ['${GPU_UUID:?}']
+              device_ids: ['${GPU_UUID_0:?}', '${GPU_UUID_1:?}', '${GPU_UUID_2:?}']
               capabilities: [gpu]
     networks:
       model:

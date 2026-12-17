@@ -8,7 +8,7 @@ import soundfile as sf
 from fastapi import FastAPI,HTTPException,UploadFile,File,Form
 from fastapi.responses import FileResponse
 DATA=Path('/data');DATA.mkdir(exist_ok=True);app=FastAPI(title='Song SoulX SVC Preview');q=asyncio.Queue();busy=False
-GPU=os.environ['AUDIO_GPU_UUID'];PN='http://192.168.100.18:17896/api/studio'
+PN='http://192.168.100.18:17896/api/studio'
 def write(path,data):
  path.parent.mkdir(parents=True,exist_ok=True);p=path.with_name(path.name+'.'+uuid.uuid4().hex+'.tmp');p.write_text(json.dumps(data,ensure_ascii=False));p.replace(path)
 def read(jid):
@@ -93,6 +93,7 @@ def run_native(jid):
    log=(DATA/jid/'native.log').read_text()
    if 'NO_VOICED_' in log:raise RuntimeError('未检测到有效歌声音高，请选择有歌声的人声音轨与参考音频')
    raise RuntimeError('SoulX原生推理未完成，原分轨和参考歌声已保留')
+  return runtime.status()['gpu']
 
 async def worker():
  global busy
@@ -100,9 +101,9 @@ async def worker():
   jid,context=await q.get();busy=True;p=DATA/jid/'job.json';j=read(jid);known_complete=True
   try:
    j.update(status='running',message='SoulX正在准备受管音高提取与音色转换');write(p,j)
-   await asyncio.to_thread(context.run,run_native,jid)
+   gpu=await asyncio.to_thread(context.run,run_native,jid)
    j=read(jid)
-   write(DATA/'verified.json',{'image':'sha256:344c8adf9d098c8bd2d1b988df2b154b4951876e7218e1dc7f7aaad71ac8ce79','key':verification_key(),'jobId':jid,'native_fp16':True,'gpu':GPU,'at':time.time()})
+   write(DATA/'verified.json',{'image':'sha256:344c8adf9d098c8bd2d1b988df2b154b4951876e7218e1dc7f7aaad71ac8ce79','key':verification_key(),'jobId':jid,'native_fp16':True,'gpu':gpu,'at':time.time()})
   except Exception as exc:
    known_complete=getattr(exc,'code','') not in ['execution_unknown','node_unavailable']
    j=read(jid);j.update(status='failed' if known_complete else 'unknown',error=str(exc));write(p,j)

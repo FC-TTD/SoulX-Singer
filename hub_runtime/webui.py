@@ -77,7 +77,7 @@ def ui_callback(runtime, original):
                             "node_unavailable": "算力节点暂不可用",
                             "execution_unknown": "模型执行状态待确认",
                         }.get(exc.code, exc.code)) from None
-                    progress((0, None), desc="等待 GPU 算力")
+                    progress(0, desc="等待 GPU 算力")
                     sleep(2)
                 except HubError as exc:
                     raise gr.Error(exc.code) from None
@@ -85,7 +85,7 @@ def ui_callback(runtime, original):
                     break
             if event is not None and not event.alive:
                 return gr.skip()
-            progress((0, None), desc="正在处理音频")
+            progress(0, desc="正在处理音频")
             response = run_native(runtime, new_operation(), original.__module__, original.__name__, bound.args)
             value = response["value"]
             if value is None or isinstance(value, list) and all(item is None for item in value):
@@ -117,6 +117,7 @@ def render(runtime):
         if function and (function.__module__, function.__name__) in UI_OPERATIONS:
             block.concurrency_id = "soulx-gpu"
             block.concurrency_limit = 1
+    demo.css = (demo.css or "") + "\n.progress-level-inner { font-size: max(12px, var(--text-xs)); }"
     return demo
 
 

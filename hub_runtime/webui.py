@@ -47,11 +47,18 @@ def ui_callback(runtime, original):
     from gradio.context import LocalContext
     from ttd_model_runtime.protocol import AdmissionRejected, HubError
 
+    signature = inspect.signature(original)
+    progress_arg = inspect.Parameter(
+        "hub_progress", inspect.Parameter.POSITIONAL_OR_KEYWORD, default=gr.Progress(),
+    )
+    gradio_signature = signature.replace(parameters=[*signature.parameters.values(), progress_arg])
+
     @wraps(original)
     def run(*args, **kwargs):
-        bound = inspect.signature(original).bind(*args, **kwargs)
+        inputs = gradio_signature.bind(*args, **kwargs).arguments
+        progress = inputs.pop("hub_progress", None) or gr.Progress()
+        bound = inspect.BoundArguments(signature, inputs)
         bound.apply_defaults()
-        progress = gr.Progress()
         blocks = LocalContext.blocks.get(None)
         event_id = LocalContext.event_id.get(None)
         # Gradio marks active events dead when their queue stream disconnects.
@@ -85,6 +92,7 @@ def ui_callback(runtime, original):
                 raise gr.Error("SoulX 未生成结果，请检查输入或后台日志。")
         return value
 
+    run.__signature__ = gradio_signature
     return run
 
 

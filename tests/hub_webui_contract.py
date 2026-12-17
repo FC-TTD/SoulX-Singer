@@ -37,6 +37,9 @@ def main():
     gpu_callbacks = [
         event.fn for event in demo.fns.values() if event.concurrency_id == "soulx-gpu"
     ]
+    assert all(
+        event.tracks_progress for event in demo.fns.values() if event.concurrency_id == "soulx-gpu"
+    )
     assert {fn.__name__ for fn in gpu_callbacks} == {
         "_start_svc", "_run_synthesis", "_transcribe_prompt", "_transcribe_target", "_edit_metadata"
     }

@@ -40,9 +40,11 @@ class BackgroundOwnership(unittest.IsolatedAsyncioTestCase):
         def complete(jid):
             self.assertEqual(marker.get(),'request-a')
             state=api.read(jid);state['status']='completed';api.write(self.data/jid/'job.json',state)
+            return 'fixture-leased-gpu'
         await self.consume(complete)
         self.assertEqual(self.runtime.completed,['request-a'])
         self.assertEqual(api.read(self.job)['status'],'completed')
+        self.assertEqual(json.loads((self.data/'verified.json').read_text())['gpu'],'fixture-leased-gpu')
         self.assertEqual(self.runtime.pending_work(),0)
 
     async def test_unknown_job_does_not_finish_background_ownership(self):

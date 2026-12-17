@@ -1,6 +1,12 @@
 {
   "node": "edge",
   "gpu": "GPU-f49c9ab9-2984-04e2-d321-6f73955e1fad",
+  "dynamic_gpu": true,
+  "gpu_devices": [
+    "GPU-5dda4827-a51a-2d06-53e3-1171bb3c8a60",
+    "GPU-f49c9ab9-2984-04e2-d321-6f73955e1fad",
+    "GPU-5dc64d6f-b4a4-dc35-25e8-6965768e0d59"
+  ],
   "components": {
     "runtime": {
       "service": "song-soulx",
